@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>GiftCase</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #0a0a0f;
+  color: #ffffff;
+  min-height: 100vh;
+  padding: 16px;
+  padding-bottom: 80px;
+}
+.header { text-align: center; margin-bottom: 20px; }
+.header h1 {
+  font-size: 28px;
+  background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 800;
+}
+.balance {
+  background: #1a1a24;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cases { display: grid; gap: 12px; margin-bottom: 20px; }
+.case-card {
+  background: linear-gradient(145deg, #1e1e2e, #161622);
+  border-radius: 20px;
+  padding: 20px;
+  border: 1px solid #2a2a3a;
+  cursor: pointer;
+}
+.case-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.case-price { color: #00d4ff; font-weight: 600; }
+.btn {
+  background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+  border: none;
+  color: white;
+  padding: 14px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  width: 100%;
+  cursor: pointer;
+  margin-top: 8px;
+}
+.inventory { background: #1a1a24; border-radius: 16px; padding: 16px; }
+.item { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #2a2a3a; }
+.rarity-common { color: #aaa; }
+.rarity-rare { color: #00d4ff; }
+.rarity-epic { color: #a855f7; }
+.rarity-legendary { color: #fbbf24; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 100; }
+.modal.active { display: flex; }
+.modal-content { background: #1a1a24; border-radius: 24px; padding: 30px; text-align: center; max-width: 320px; width: 90%; }
+.spinning { animation: spin 0.5s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab { flex: 1; padding: 10px; background: #1a1a24; border-radius: 12px; text-align: center; cursor: pointer; }
+.tab.active { background: linear-gradient(90deg, #00d4ff, #7b2cbf); }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>GiftCase</h1>
+  <p style="color:#888; font-size:14px;">Открывай кейсы • Получай крипто-монеты</p>
+</div>
+<div class="balance">
+  <div>
+    <div style="font-size:13px; color:#888;">Твои монеты</div>
+    <div id="balance" style="font-size:24px; font-weight:800;">0</div>
+  </div>
+  <div id="daily-status" style="text-align:right; font-size:13px; color:#00d4ff;"></div>
+</div>
+<div class="tabs">
+  <div class="tab active" onclick="showTab('cases')">Кейсы</div>
+  <div class="tab" onclick="showTab('inventory')">Инвентарь</div>
+  <div class="tab" onclick="showTab('referral')">Рефералка</div>
+</div>
+<div id="tab-cases" class="cases">
+  <div class="case-card" onclick="openCase('free')"><div class="case-title">Бесплатный кейс</div><div class="case-price">Каждый день</div></div>
+  <div class="case-card" onclick="openCase('basic')"><div class="case-title">Базовый кейс</div><div class="case-price">10 монет</div></div>
+  <div class="case-card" onclick="openCase('premium')"><div class="case-title">Премиум кейс</div><div class="case-price">50 монет</div></div>
+  <div class="case-card" onclick="openCase('legendary')"><div class="case-title">Легендарный кейс</div><div class="case-price">200 монет</div></div>
+</div>
+<div id="tab-inventory" class="inventory" style="display:none;">
+  <h3 style="margin-bottom:12px;">Твои предметы</h3>
+  <div id="inventory-list"></div>
+</div>
+<div id="tab-referral" style="display:none; background:#1a1a24; border-radius:16px; padding:20px;">
+  <h3>Пригласи друзей</h3>
+  <p style="color:#aaa; margin:10px 0;">За каждого друга — бесплатный премиум кейс</p>
+  <div id="ref-link" style="background:#0a0a0f; padding:12px; border-radius:10px; word-break:break-all; margin:10px 0; font-size:13px;"></div>
+  <button class="btn" onclick="copyRef()">Скопировать ссылку</button>
+  <p style="margin-top:16px; color:#888;">Приглашено: <span id="ref-count">0</span></p>
+</div>
+<div id="modal" class="modal">
+  <div class="modal-content">
+    <div id="modal-icon" style="font-size:64px; margin-bottom:16px;">🎁</div>
+    <h2 id="modal-title">Открываем...</h2>
+    <p id="modal-item" style="margin:10px 0; font-size:18px;"></p>
+    <button class="btn" onclick="closeModal()">Забрать</button>
+  </div>
+</div>
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready();
+tg.expand();
+let balance = parseInt(localStorage.getItem('gc_balance') || '100');
+let inventory = JSON.parse(localStorage.getItem('gc_inventory') || '[]');
+let lastDaily = localStorage.getItem('gc_last_daily') || '0';
+let refCount = parseInt(localStorage.getItem('gc_refs') || '0');
+const items = {
+  common: [{ name: 'TON Coin', value: 5, rarity: 'common' }, { name: 'USDT', value: 8, rarity: 'common' }, { name: 'DOGE', value: 3, rarity: 'common' }],
+  rare: [{ name: 'ETH', value: 25, rarity: 'rare' }, { name: 'BTC', value: 40, rarity: 'rare' }, { name: 'SOL', value: 20, rarity: 'rare' }],
+  epic: [{ name: 'Golden TON', value: 100, rarity: 'epic' }, { name: 'Diamond BTC', value: 150, rarity: 'epic' }],
+  legendary: [{ name: 'Mythic NOT', value: 500, rarity: 'legendary' }, { name: 'Legendary HMSTR', value: 400, rarity: 'legendary' }]
+};
+function updateUI() {
+  document.getElementById('balance').textContent = balance;
+  localStorage.setItem('gc_balance', balance);
+  localStorage.setItem('gc_inventory', JSON.stringify(inventory));
+  const today = new Date().toDateString();
+  const canDaily = lastDaily !== today;
+  document.getElementById('daily-status').textContent = canDaily ? 'Бесплатный кейс доступен!' : 'Завтра снова';
+  renderInventory();
+  document.getElementById('ref-count').textContent = refCount;
+  const userId = tg.initDataUnsafe?.user?.id || 'guest';
+  document.getElementById('ref-link').textContent = `https://t.me/GiftCaseBot?start=ref_${userId}`;
+}
+function showTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-cases').style.display = tab === 'cases' ? 'grid' : 'none';
+  document.getElementById('tab-inventory').style.display = tab === 'inventory' ? 'block' : 'none';
+  document.getElementById('tab-referral').style.display = tab === 'referral' ? 'block' : 'none';
+}
+function openCase(type) {
+  const today = new Date().toDateString();
+  if (type === 'free') {
+    if (lastDaily === today) { alert('Бесплатный кейс уже открыт сегодня!'); return; }
+    lastDaily = today;
+    localStorage.setItem('gc_last_daily', lastDaily);
+  } else {
+    const prices = { basic: 10, premium: 50, legendary: 200 };
+    if (balance < prices[type]) { alert('Недостаточно монет!'); return; }
+    balance -= prices[type];
+  }
+  showOpening();
+  setTimeout(() => giveReward(type), 1800);
+}
+function showOpening() {
+  const modal = document.getElementById('modal');
+  modal.classList.add('active');
+  document.getElementById('modal-icon').textContent = '🎁';
+  document.getElementById('modal-icon').classList.add('spinning');
+  document.getElementById('modal-title').textContent = 'Открываем кейс...';
+  document.getElementById('modal-item').textContent = '';
+}
+function giveReward(type) {
+  const chances = { free: { common: 70, rare: 25, epic: 5, legendary: 0 }, basic: { common: 60, rare: 30, epic: 9, legendary: 1 }, premium: { common: 30, rare: 40, epic: 25, legendary: 5 }, legendary: { common: 10, rare: 30, epic: 40, legendary: 20 } };
+  const roll = Math.random() * 100;
+  let rarity = 'common';
+  let sum = 0;
+  for (const [r, chance] of Object.entries(chances[type])) { sum += chance; if (roll < sum) { rarity = r; break; } }
+  const pool = items[rarity];
+  const item = pool[Math.floor(Math.random() * pool.length)];
+  inventory.push({ ...item, id: Date.now() });
+  balance += item.value;
+  document.getElementById('modal-icon').classList.remove('spinning');
+  document.getElementById('modal-icon').textContent = rarity === 'legendary' ? '💎' : rarity === 'epic' ? '✨' : '🪙';
+  document.getElementById('modal-title').textContent = 'Ты получил!';
+  document.getElementById('modal-item').innerHTML = `<span class="rarity-\( {rarity}"> \){item.name}</span><br>+${item.value} монет`;
+  updateUI();
+}
+function closeModal() { document.getElementById('modal').classList.remove('active'); }
+function renderInventory() {
+  const list = document.getElementById('inventory-list');
+  if (inventory.length === 0) { list.innerHTML = '<p style="color:#666;">Пока пусто. Открой кейс!</p>'; return; }
+  list.innerHTML = inventory.slice().reverse().map(item => `<div class="item"><span class="rarity-\( {item.rarity}"> \){item.name}</span><span>+${item.value}</span></div>`).join('');
+}
+function copyRef() { navigator.clipboard.writeText(document.getElementById('ref-link').textContent); alert('Ссылка скопирована!'); }
+const startParam = tg.initDataUnsafe?.start_param;
+if (startParam && startParam.startsWith('ref_') && !localStorage.getItem('gc_referred')) {
+  refCount++;
+  localStorage.setItem('gc_refs', refCount);
+  localStorage.setItem('gc_referred', '1');
+  balance += 50;
+  alert('Ты пришёл по реферальной ссылке! +50 монет');
+}
+updateUI();
+</script>
+</body>
+</html>
